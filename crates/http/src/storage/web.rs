@@ -459,33 +459,42 @@ fn upload_error(error: crate::Error) -> crate::Error {
 }
 
 pub(super) fn byte_range(value: &str, size: u64) -> Result<Option<(u64, u64)>, ()> {
-    let Some(value) = value.strip_prefix("bytes=") else {
+    let Some((unit, value)) = value.split_once('=') else {
         return Ok(None);
     };
-    if value.contains(',') {
+    if !unit.eq_ignore_ascii_case("bytes") || value.contains(',') {
         return Ok(None);
     }
     let Some((start, end)) = value.split_once('-') else {
         return Ok(None);
     };
-    if size == 0 {
-        return Err(());
-    }
+    let is_digits = |s: &str| !s.is_empty() && s.bytes().all(|byte| byte.is_ascii_digit());
     if start.is_empty() {
-        let length: u64 = end.parse().map_err(|_| ())?;
-        if length == 0 {
+        if !is_digits(end) {
+            return Ok(None);
+        }
+        let length = end.parse::<u64>().unwrap_or(u64::MAX);
+        if size == 0 || length == 0 {
             return Err(());
         }
         let length = length.min(size);
         return Ok(Some((size - length, length)));
     }
-    let start: u64 = start.parse().map_err(|_| ())?;
+    if !is_digits(start) || (!end.is_empty() && !is_digits(end)) {
+        return Ok(None);
+    }
+    let Ok(start) = start.parse::<u64>() else {
+        return Err(());
+    };
+    if size == 0 || start >= size {
+        return Err(());
+    }
     let end = if end.is_empty() {
         size - 1
     } else {
-        end.parse::<u64>().map_err(|_| ())?.min(size - 1)
+        end.parse::<u64>().unwrap_or(u64::MAX).min(size - 1)
     };
-    if start >= size || start > end {
+    if start > end {
         return Err(());
     }
     Ok(Some((start, end - start + 1)))
@@ -518,4 +527,37 @@ fn slice(stream: ByteStream, skip: u64, remaining: u64) -> ByteStream {
             .into())
         },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::byte_range;
+
+    #[rstest]
+    #[case::closed("bytes=2-5", 10, Ok(Some((2, 4))))]
+    #[case::case_insensitive_unit("BYTES=2-5", 10, Ok(Some((2, 4))))]
+    #[case::open_ended("bytes=7-", 10, Ok(Some((7, 3))))]
+    #[case::clamped_end("bytes=8-99", 10, Ok(Some((8, 2))))]
+    #[case::overflowing_end("bytes=8-999999999999999999999999", 10, Ok(Some((8, 2))))]
+    #[case::suffix("bytes=-3", 10, Ok(Some((7, 3))))]
+    #[case::overflowing_suffix("bytes=-999999999999999999999999", 10, Ok(Some((0, 10))))]
+    #[case::malformed_ignored("bytes=abc-def", 10, Ok(None))]
+    #[case::malformed_suffix_ignored("bytes=-abc", 10, Ok(None))]
+    #[case::plus_sign_ignored("bytes=+0-5", 10, Ok(None))]
+    #[case::plus_sign_suffix_ignored("bytes=-+3", 10, Ok(None))]
+    #[case::empty_bounds_ignored("bytes=-", 10, Ok(None))]
+    #[case::past_end("bytes=10-", 10, Err(()))]
+    #[case::overflowing_start("bytes=999999999999999999999999-", 10, Err(()))]
+    #[case::zero_suffix("bytes=-0", 10, Err(()))]
+    #[case::reversed("bytes=5-2", 10, Err(()))]
+    #[case::empty_file("bytes=0-0", 0, Err(()))]
+    fn byte_ranges_follow_rfc_9110(
+        #[case] header: &str,
+        #[case] size: u64,
+        #[case] expected: Result<Option<(u64, u64)>, ()>,
+    ) {
+        assert_eq!(byte_range(header, size), expected);
+    }
 }
