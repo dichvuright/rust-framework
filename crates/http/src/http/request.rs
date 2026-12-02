@@ -1087,7 +1087,9 @@ fn is_valid_host(value: &str) -> bool {
     });
     let port_is_valid = port.is_empty()
         || port.strip_prefix(':').is_some_and(|digits| {
-            !digits.is_empty() && digits.len() <= 5 && digits.bytes().all(|byte| byte.is_ascii_digit())
+            !digits.is_empty()
+                && digits.bytes().all(|byte| byte.is_ascii_digit())
+                && digits.parse::<u16>().is_ok_and(|port| port > 0)
         });
 
     host_is_valid && port_is_valid
@@ -1109,6 +1111,11 @@ mod tests {
     #[case::path("example.com/evil", false)]
     #[case::port_not_numeric("example.com:abc", false)]
     #[case::empty_port("example.com:", false)]
+    #[case::max_port("example.com:65535", true)]
+    #[case::port_zero("example.com:0", false)]
+    #[case::port_overflow("example.com:65536", false)]
+    #[case::port_too_large("example.com:99999", false)]
+    #[case::port_with_plus("example.com:+80", false)]
     #[case::empty("", false)]
     #[case::bad_ipv6("[evil.com]", false)]
     fn hosts_are_validated(#[case] host: &str, #[case] valid: bool) {
