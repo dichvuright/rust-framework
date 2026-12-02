@@ -406,6 +406,7 @@ async fn unused_signals_fail_tests_even_when_the_command_succeeds() {
         .assert_successful();
 }
 
+#[cfg(unix)]
 #[test]
 fn an_untrapped_scripted_signal_ahead_of_a_trapped_one_fails_instead_of_hanging() {
     let (finished, done) = std::sync::mpsc::channel::<()>();
@@ -478,7 +479,12 @@ fn shutdown_application() -> Application {
 
 #[tokio::test]
 async fn trap_shutdown_reports_requested_on_interrupt_and_terminate() {
-    for signal in [Signal::Interrupt, Signal::Terminate] {
+    #[cfg(unix)]
+    let signals = [Signal::Interrupt, Signal::Terminate];
+    #[cfg(not(unix))]
+    let signals = [Signal::Interrupt];
+
+    for signal in signals {
         let app = shutdown_application();
         tokio::time::timeout(
             Duration::from_secs(5),
@@ -495,10 +501,15 @@ async fn trap_shutdown_reports_requested_on_interrupt_and_terminate() {
 
 #[tokio::test]
 async fn trap_shutdown_wait_resolves_when_signal_arrives() {
+    #[cfg(unix)]
+    let signal = Signal::Terminate;
+    #[cfg(not(unix))]
+    let signal = Signal::Interrupt;
+
     let app = shutdown_application();
     tokio::time::timeout(
         Duration::from_secs(5),
-        app.command("shutdown-loop --wait").sends_signal(Signal::Terminate),
+        app.command("shutdown-loop --wait").sends_signal(signal),
     )
     .await
     .unwrap()

@@ -326,7 +326,7 @@ async fn read_through_can_disable_promotion_and_nest(_app: laravel::Application)
 
 #[laravel::test(app = crate::storage::application)]
 async fn promotion_failures_are_optional_but_primary_read_errors_never_fall_back(_app: laravel::Application) {
-    let (root, manager) = fixture();
+    let (_root, manager) = fixture();
     let fallback = manager.disk("fallback").unwrap();
     fallback.put("blocked/file.txt", "fallback").await.unwrap();
     let primary = manager.disk("primary").unwrap();
@@ -337,7 +337,7 @@ async fn promotion_failures_are_optional_but_primary_read_errors_never_fall_back
     {
         use std::os::unix::fs::symlink;
         let outside = tempfile::tempdir().unwrap();
-        symlink(outside.path(), root.path().join("primary/escape")).unwrap();
+        symlink(outside.path(), _root.path().join("primary/escape")).unwrap();
         fallback.put("escape/file.txt", "fallback").await.unwrap();
         assert!(manager.disk("through").unwrap().get("escape/file.txt").await.is_err());
     }
