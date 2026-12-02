@@ -239,7 +239,7 @@ impl ViewFinder {
         for location in &locations {
             for (relative, extension) in &candidates {
                 let (path, embedded) = match location {
-                    Location::Directory(directory) => (directory.join(relative), None),
+                    Location::Directory(directory) => (join_relative(directory, relative), None),
                     Location::Embedded(files) => (files.path(relative), files.get(relative)),
                 };
                 let found = match location {
@@ -298,6 +298,12 @@ fn relative_path(name: &str, separator: char) -> Option<String> {
         .iter()
         .all(|part| !part.is_empty() && !part.starts_with('.') && !part.contains(['/', '\\', ':']));
     valid.then(|| parts.join("/"))
+}
+
+fn join_relative(directory: &Path, relative: &str) -> PathBuf {
+    relative
+        .split('/')
+        .fold(directory.to_path_buf(), |path, segment| path.join(segment))
 }
 
 impl fmt::Debug for ViewFinder {
@@ -362,8 +368,8 @@ mod tests {
             error.to_string(),
             format!(
                 "the view `users.show` doesn't exist: there's no {} or {}",
-                root.join("views/users/show.html").display(),
-                root.join("views/users/show.txt").display()
+                root.join("views").join("users").join("show.html").display(),
+                root.join("views").join("users").join("show.txt").display()
             )
         );
     }

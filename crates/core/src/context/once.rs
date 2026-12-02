@@ -328,7 +328,14 @@ mod tests {
     }
 
     #[tokio::test]
-    #[should_panic(expected = "`laravel::task::spawn` (called at crates/core/src/context/once.rs:")]
+    #[cfg_attr(
+        not(windows),
+        should_panic(expected = "`laravel::task::spawn` (called at crates/core/src/context/once.rs:")
+    )]
+    #[cfg_attr(
+        windows,
+        should_panic(expected = r"`laravel::task::spawn` (called at crates\core\src\context\once.rs:")
+    )]
     async fn the_panic_names_where_it_was_called() {
         once_for(1, |id| async move { id }).await;
     }

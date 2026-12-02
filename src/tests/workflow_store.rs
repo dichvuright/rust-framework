@@ -57,7 +57,10 @@ async fn the_database_store_keeps_the_contract() {
             crate::workflow::DatabaseStore::new(database, &crate::config::workflow::DatabaseStore::new()).unwrap();
 
         contract(&store).await;
+        drop(store);
+        connection.close().await;
     })
     .await;
+    drop(app);
     std::fs::remove_dir_all(directory).unwrap();
 }

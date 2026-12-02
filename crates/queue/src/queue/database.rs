@@ -368,9 +368,8 @@ mod tests {
         let url = format!("sqlite://{}?mode=rwc", directory.join("queue.sqlite").display());
         config.add_connection("sqlite", ConnectionConfig::new(url));
         let database = Arc::new(DatabaseManager::new(&config, &directory));
-        database
-            .default_connection()
-            .unwrap()
+        let connection = database.default_connection().unwrap();
+        connection
             .query(
                 "CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, queue VARCHAR(255) NOT NULL, \
                  payload TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, reserved_at DATETIME, \
@@ -397,6 +396,9 @@ mod tests {
         let sizes = jobs.sizes("default").await.unwrap().unwrap();
         assert_eq!((sizes.reserved, sizes.delayed), (0, 1), "{sizes:?}");
 
+        drop(reserved);
+        drop(jobs);
+        connection.close().await;
         std::fs::remove_dir_all(directory).unwrap();
     }
 }
